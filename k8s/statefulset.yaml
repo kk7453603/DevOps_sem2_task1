@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: log-storage
+spec:
+  serviceName: log-storage
+  replicas: 1
+  selector:
+    matchLabels:
+      app: log-storage
+  template:
+    metadata:
+      labels:
+        app: log-storage
+    spec:
+      containers:
+        - name: log-storage
+          image: busybox:1.37
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Log storage started"
+              while true; do
+                if [ -f /data/logs/app.log ]; then
+                  cp /data/logs/app.log "/data/archive/app-$(date +%Y%m%d%H%M%S).log"
+                  echo "[$(date)] Archived app.log to /data/archive/"
+                fi
+                sleep 300
+              done
+          volumeMounts:
+            - name: log-data
+              mountPath: /data/logs
+            - name: log-archive
+              mountPath: /data/archive
+      volumes:
+        - name: log-data
+          hostPath:
+            path: /var/log/app-logs
+            type: DirectoryOrCreate
+        - name: log-archive
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: log-storage
+spec:
+  clusterIP: None
+  selector:
+    app: log-storage
+  ports:
+    - port: 80
+      targetPort: 80

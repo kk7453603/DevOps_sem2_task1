@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: log-agent
+spec:
+  selector:
+    matchLabels:
+      app: log-agent
+  template:
+    metadata:
+      labels:
+        app: log-agent
+    spec:
+      containers:
+        - name: log-agent
+          image: busybox:1.37
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Log agent started, watching /var/log/app-logs/"
+              while [ ! -f /var/log/app-logs/app.log ]; do
+                echo "Waiting for app.log to appear..."
+                sleep 5
+              done
+              echo "Found app.log, tailing..."
+              tail -F /var/log/app-logs/app.log
+          volumeMounts:
+            - name: app-logs
+              mountPath: /var/log/app-logs
+              readOnly: true
+      volumes:
+        - name: app-logs
+          hostPath:
+            path: /var/log/app-logs
+            type: DirectoryOrCreate
