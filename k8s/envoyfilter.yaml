@@ -1,0 +1,38 @@
+# EnvoyFilter: задержка на inbound sidecar, условная по заголовку.
+# Gateway VirtualService добавляет x-fault-inject: enabled для POST /log.
+# Sidecar применяет delay 2s только при наличии этого заголовка.
+# Это делает upstream реально медленным для gateway, и gateway timeout
+# корректно срабатывает (в отличие от fault + timeout на одном прокси).
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: app-inbound-fault-delay
+spec:
+  workloadSelector:
+    labels:
+      app: custom-app
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        context: SIDECAR_INBOUND
+        listener:
+          portNumber: 5000
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+              subFilter:
+                name: envoy.filters.http.fault
+      patch:
+        operation: MERGE
+        value:
+          typedConfig:
+            '@type': type.googleapis.com/envoy.extensions.filters.http.fault.v3.HTTPFault
+            delay:
+              fixedDelay: 2s
+              percentage:
+                numerator: 1000000
+                denominator: MILLION
+            headers:
+              - name: x-fault-inject
+                stringMatch:
+                  exact: "enabled"

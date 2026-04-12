@@ -1,0 +1,68 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: app-virtualservice
+spec:
+  hosts:
+    - "*"
+  gateways:
+    - app-gateway
+  http:
+    # Маршрут 1: основные GET-эндпоинты
+    - match:
+        - uri:
+            exact: /
+          method:
+            exact: GET
+        - uri:
+            exact: /status
+          method:
+            exact: GET
+        - uri:
+            exact: /logs
+          method:
+            exact: GET
+      route:
+        - destination:
+            host: custom-app-service
+            port:
+              number: 80
+
+    # Маршрут 2: POST /log с fault injection и отказоустойчивостью
+    # fault.delay — искусственная задержка 2с
+    # timeout — общий бюджет на все попытки (5с)
+    # retries — до 2 повторных попыток, каждая с таймаутом 1с
+    # Заголовок x-fault-inject активирует задержку на sidecar inbound
+    - match:
+        - uri:
+            exact: /log
+          method:
+            exact: POST
+      fault:
+        delay:
+          fixedDelay: 2s
+          percentage:
+            value: 100
+      timeout: 5s
+      retries:
+        attempts: 2
+        perTryTimeout: 1s
+        retryOn: 5xx,reset,connect-failure
+      headers:
+        request:
+          set:
+            x-fault-inject: "enabled"
+      route:
+        - destination:
+            host: custom-app-service
+            port:
+              number: 80
+
+    # Маршрут 3: catch-all — все неизвестные маршруты возвращают 404
+    - match:
+        - uri:
+            prefix: /
+      directResponse:
+        status: 404
+        body:
+          string: "Not Found"
